@@ -69,34 +69,35 @@ func (c *Client) GetConn(database string) (*sql.DB, error) {
 }
 
 func (c *Client) QueryRow(ctx context.Context, database string, queryTemplate string, args ...any) (string, *sql.Row, error) {
+	query := fmt.Sprintf(queryTemplate, args...)
 	conn, err := c.GetConn(database)
 	if err != nil {
-		return "", nil, err
+		return query, nil, err
 	}
 	var stats = conn.Stats()
 	tflog.Error(ctx, "PostgreSQL Stats:", map[string]any{"InUse": stats.InUse, "Idle": stats.Idle, "Open": stats.OpenConnections})
-	query := fmt.Sprintf(queryTemplate, args...)
 	tflog.Info(ctx, "PostgreSQL SQL:", map[string]any{"SQL": query})
 	return query, conn.QueryRowContext(ctx, query), nil
 }
 
 func (c *Client) Query(ctx context.Context, database string, queryTemplate string, args ...any) (string, *sql.Rows, error) {
+	query := fmt.Sprintf(queryTemplate, args...)
 	conn, err := c.GetConn(database)
 	if err != nil {
-		return "", nil, err
+		return query, nil, err
 	}
 	var stats = conn.Stats()
 	tflog.Error(ctx, "PostgreSQL Stats:", map[string]any{"InUse": stats.InUse, "Idle": stats.Idle, "Open": stats.OpenConnections})
-	query := fmt.Sprintf(queryTemplate, args...)
 	tflog.Info(ctx, "PostgreSQL SQL:", map[string]any{"SQL": query})
 	rows, err := conn.QueryContext(ctx, query)
 	return query, rows, err
 }
 
 func (c *Client) Exec(ctx context.Context, database string, resourceLockName string, queryTemplate string, args ...any) (string, sql.Result, error) {
+	query := fmt.Sprintf(queryTemplate, args...)
 	conn, err := c.GetConn(database)
 	if err != nil {
-		return "", nil, err
+		return query, nil, err
 	}
 	// Obtain lock
 	var tx *sql.Tx = nil
@@ -107,24 +108,23 @@ func (c *Client) Exec(ctx context.Context, database string, resourceLockName str
 		tx, err = conn.BeginTx(ctx, nil)
 		defer tx.Rollback()
 		if err != nil {
-			return "", nil, err
+			return query, nil, err
 		}
 		lockQuery := fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", resourceLockId)
 		tflog.Info(ctx, "PostgreSQL SQL:", map[string]any{"SQL": lockQuery})
 		_, err = tx.ExecContext(ctx, lockQuery)
 		if err != nil {
-			return "", nil, err
+			return lockQuery, nil, err
 		}
 	}
 	var stats = conn.Stats()
 	tflog.Error(ctx, "PostgreSQL Stats:", map[string]any{"InUse": stats.InUse, "Idle": stats.Idle, "Open": stats.OpenConnections})
-	query := fmt.Sprintf(queryTemplate, args...)
 	tflog.Info(ctx, "PostgreSQL SQL:", map[string]any{"SQL": query})
 	var result sql.Result
 	if tx != nil {
 		result, err = tx.ExecContext(ctx, query)
 		if err != nil {
-			return "", nil, err
+			return query, nil, err
 		}
 		err = tx.Commit()
 	} else {

@@ -588,7 +588,15 @@ func resourceRolePermissionDelete(ctx context.Context, d *schema.ResourceData, m
 		query, _, err = c.Exec(ctx, database, "resourceRolePermissionDelete", "revoke %s on %s %s from \"%s\"", privilege, level, target, role)
 	}
 	if err != nil {
-		return diag.Errorf("Error executing query: %s, error: %v", query, err)
+		var dneErr *client.DatabaseNotExistError
+		var pqErr *pq.Error
+		if errors.As(err, &dneErr) {
+			// Database does not exist, so the permission cannot exist
+		} else if (errors.As(err, &pqErr)) && (notExistErrorCodes[pqErr.Code]) {
+			// Some object involved in the permission does not exist
+		} else {
+			return diag.Errorf("Error executing query: %s, error: %v", query, err)
+		}
 	}
 	d.SetId("")
 	return diags
